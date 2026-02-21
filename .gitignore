@@ -1,0 +1,23 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+
+.env
+.venv/
+venv/
+
+.pytest_cache/
+.coverage
+htmlcov/
+
+*.swp
+*.swo
+.DS_Store
+
+# Cloned repos for commit mining
+/tmp/

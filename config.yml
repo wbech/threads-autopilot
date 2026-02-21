@@ -1,0 +1,36 @@
+# Threads Autopilot Configuration
+# Secrets (API keys, tokens) go in .env or GitHub Secrets — not here.
+
+reply:
+  # Keywords to search for when finding posts to reply to
+  keywords:
+    - "your topic here"
+    - "another keyword"
+  max_replies_per_run: 5
+  max_replies_per_day: 10
+  min_follower_count: 100
+  min_post_count: 10
+
+content:
+  schedule_file: "content/schedule.md"
+  brand_guidelines_file: "content/brand_guidelines.md"
+  max_posts_per_day: 2
+  similarity_threshold: 0.85
+
+gemini:
+  model: "gemini-2.5-flash"
+  max_output_tokens: 1024
+
+commit_miner:
+  enabled: false
+  # repo: "owner/repo-name"  # defaults to COMMIT_MINE_REPO env var
+  days_lookback: 7
+  excluded_paths:
+    - ".env"
+    - "secrets/"
+    - "node_modules/"
+    - "package-lock.json"
+    - "requirements.txt"
+
+cadence:
+  adaptive: false

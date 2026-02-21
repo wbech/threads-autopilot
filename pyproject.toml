@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.backends._legacy:_Backend"
+
+[project]
+name = "threads-autopilot"
+version = "0.1.0"
+description = "Automated Threads posting, AI-powered replies, and content generation via GitHub Actions"
+requires-python = ">=3.12"
+dependencies = [
+    "google-genai>=1.0.0",
+    "requests>=2.31.0",
+    "pyyaml>=6.0",
+    "scikit-learn>=1.4.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "black>=24.0",
+    "isort>=5.13",
+    "flake8>=7.0",
+]
+
+[tool.black]
+line-length = 88
+target-version = ["py312"]
+
+[tool.isort]
+profile = "black"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
