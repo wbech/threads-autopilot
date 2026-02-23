@@ -1,0 +1,59 @@
+name: Post
+
+on:
+  schedule:
+    # Weekday lunchtime: 11:30am ET (16:30 UTC)
+    - cron: '30 16 * * 1-5'
+    # Weekday after dinner: 5:30pm ET (22:30 UTC)
+    - cron: '30 22 * * 1-5'
+    # Weekend early morning: 7:30am ET (12:30 UTC)
+    - cron: '30 12 * * 0,6'
+    # Weekend lunchtime: 11:30am ET (16:30 UTC)
+    - cron: '30 16 * * 0,6'
+
+concurrency:
+  group: threads-post
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Random delay (0-90 min)
+        run: |
+          DELAY=$((RANDOM % 5400))
+          echo "Sleeping for $((DELAY / 60))m $((DELAY % 60))s"
+          sleep $DELAY
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.PAT_TOKEN }}
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run Threads Autopilot (post-only)
+        env:
+          THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
+          THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO_ACCESS_TOKEN: ${{ secrets.REPO_ACCESS_TOKEN }}
+          RUN_MODE: post-only
+        run: python -m src.main --mode "$RUN_MODE"
+
+      - name: Commit state changes
+        run: |
+          git config user.name "threads-autopilot[bot]"
+          git config user.email "threads-autopilot[bot]@users.noreply.github.com"
+          git add data/
+          git diff --staged --quiet || git commit -m "Update posting state [skip ci]"
+          git push

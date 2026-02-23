@@ -25,7 +25,31 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Refresh token
+        id: refresh
         env:
           THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
           THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
-        run: python -m src.main --refresh-token
+        run: |
+          NEW_TOKEN=$(python -m src.main --refresh-token --output-token)
+          echo "::add-mask::${NEW_TOKEN}"
+          echo "token=${NEW_TOKEN}" >> "$GITHUB_OUTPUT"
+
+      - name: Update GitHub secret
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN }}
+          NEW_TOKEN: ${{ steps.refresh.outputs.token }}
+        run: |
+          echo "${NEW_TOKEN}" | gh secret set THREADS_ACCESS_TOKEN
+
+      - name: Verify new token
+        env:
+          NEW_TOKEN: ${{ steps.refresh.outputs.token }}
+          THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
+        run: |
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
+            "https://graph.threads.net/v1.0/me?fields=id&access_token=${NEW_TOKEN}")
+          if [ "$STATUS" != "200" ]; then
+            echo "::error::Token verification failed (HTTP ${STATUS})"
+            exit 1
+          fi
+          echo "Token verified successfully"

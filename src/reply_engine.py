@@ -1,6 +1,7 @@
 """Reply pipeline — search, filter, generate, post replies."""
 
 import logging
+import random
 import uuid
 from datetime import datetime, timezone
 
@@ -27,6 +28,8 @@ class ReplyEngine:
         min_post_count: int = 10,
         dry_run: bool = False,
         run_id: str = "",
+        keyword_scores: dict[str, float] | None = None,
+        champion_usernames: set[str] | None = None,
     ):
         self.threads = threads
         self.gemini = gemini
@@ -39,6 +42,8 @@ class ReplyEngine:
         self.min_post_count = min_post_count
         self.dry_run = dry_run
         self.run_id = run_id
+        self.keyword_scores = keyword_scores or {}
+        self.champion_usernames = champion_usernames or set()
 
     def run(self) -> list[PostingRecord]:
         """Execute the full reply pipeline. Returns list of posted replies."""
@@ -60,13 +65,16 @@ class ReplyEngine:
             run_limit,
         )
 
-        # 2. Pick keyword (rotate through list)
+        # 2. Pick keyword (weighted random if scores available, else rotate)
         if not self.keywords:
             logger.warning("No reply keywords configured")
             return []
 
-        keyword_index = reply_targets.total_replies_today % len(self.keywords)
-        keyword = self.keywords[keyword_index]
+        if self.keyword_scores:
+            keyword = self._pick_weighted_keyword()
+        else:
+            keyword_index = reply_targets.total_replies_today % len(self.keywords)
+            keyword = self.keywords[keyword_index]
         logger.info("Searching for keyword: %s", keyword)
 
         # 3. Search for candidates
@@ -95,6 +103,18 @@ class ReplyEngine:
         if not filtered:
             logger.info("No candidates passed bot filter")
             return []
+
+        # 4b. Boost champions to front of queue
+        if self.champion_usernames:
+            champions = [
+                c for c in filtered if c.get("username") in self.champion_usernames
+            ]
+            non_champions = [
+                c for c in filtered if c.get("username") not in self.champion_usernames
+            ]
+            if champions:
+                logger.info("Boosting %d champion posts to front", len(champions))
+            filtered = champions + non_champions
 
         # 5. Limit to run budget
         targets = filtered[:run_limit]
@@ -157,3 +177,13 @@ class ReplyEngine:
 
         logger.info("Posted %d replies this run", len(posted_replies))
         return posted_replies
+
+    def _pick_weighted_keyword(self) -> str:
+        """Pick a keyword weighted by engagement score. Higher scores = more likely."""
+        weights = []
+        for kw in self.keywords:
+            # Default weight of 1.0 for unscored keywords
+            score = self.keyword_scores.get(kw, 1.0)
+            weights.append(max(score, 0.1))  # Floor to avoid zero weights
+
+        return random.choices(self.keywords, weights=weights, k=1)[0]

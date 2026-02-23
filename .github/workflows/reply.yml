@@ -1,38 +1,31 @@
-name: Post and Reply
+name: Reply
 
 on:
   schedule:
-    # Weekday mornings: 6am ET (11:00 UTC)
-    - cron: '0 11 * * 1-5'
-    # Weekday mid-morning: 9am ET (14:00 UTC)
-    - cron: '0 14 * * 1-5'
-    # Wednesday noon: 12pm ET (17:00 UTC)
-    - cron: '0 17 * * 3'
-    # Weekend morning: 9am ET (14:00 UTC)
-    - cron: '0 14 * * 0,6'
-
-  workflow_dispatch:
-    inputs:
-      mode:
-        description: 'Run mode'
-        required: true
-        default: 'full'
-        type: choice
-        options:
-          - full
-          - post-only
-          - reply-only
-          - dry-run
+    # Weekday morning: 8:30am ET (13:30 UTC)
+    - cron: '30 13 * * 1-5'
+    # Weekday afternoon: 3:00pm ET (20:00 UTC)
+    - cron: '0 20 * * 1-5'
+    # Weekend mid-morning: 9:30am ET (14:30 UTC)
+    - cron: '30 14 * * 0,6'
+    # Weekend early afternoon: 1:00pm ET (18:00 UTC)
+    - cron: '0 18 * * 0,6'
 
 concurrency:
-  group: threads-autopilot
+  group: threads-reply
   cancel-in-progress: false
 
 jobs:
-  run:
+  reply:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Random delay (0-90 min)
+        run: |
+          DELAY=$((RANDOM % 5400))
+          echo "Sleeping for $((DELAY / 60))m $((DELAY % 60))s"
+          sleep $DELAY
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
@@ -47,14 +40,14 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Run Threads Autopilot
+      - name: Run Threads Autopilot (reply-only)
         env:
           THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
           THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO_ACCESS_TOKEN: ${{ secrets.REPO_ACCESS_TOKEN }}
-          RUN_MODE: ${{ github.event.inputs.mode || 'full' }}
+          RUN_MODE: reply-only
         run: python -m src.main --mode "$RUN_MODE"
 
       - name: Commit state changes
@@ -62,5 +55,5 @@ jobs:
           git config user.name "threads-autopilot[bot]"
           git config user.email "threads-autopilot[bot]@users.noreply.github.com"
           git add data/
-          git diff --staged --quiet || git commit -m "Update posting state [skip ci]"
+          git diff --staged --quiet || git commit -m "Update reply state [skip ci]"
           git push

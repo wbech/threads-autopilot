@@ -16,6 +16,9 @@ content:
   brand_guidelines_file: "content/brand_guidelines.md"
   max_posts_per_day: 2
   similarity_threshold: 0.85
+  # pillar_schedule:
+  #   Monday: ["Pillar A", "Pillar B"]
+  #   Tuesday: ["Pillar C"]
 
 gemini:
   model: "gemini-2.5-flash"
@@ -34,3 +37,35 @@ commit_miner:
 
 cadence:
   adaptive: false
+
+conversations:
+  enabled: true
+  max_followups_per_day: 3
+  lookback_hours: 48
+
+quotes:
+  enabled: true
+  max_quotes_per_day: 1
+  min_likes_to_quote: 5
+
+engagement:
+  collection_enabled: true
+  keyword_weighting: true
+
+keyword_discovery:
+  enabled: true
+  max_candidates: 5
+
+replenishment:
+  pillar_low_threshold: 3
+  batch_size: 3
+  max_retries_per_post: 2
+  # angles:
+  #   - "personal story or anecdote"
+  #   - "science-based insight or research finding"
+  #   - "myth-busting or contrarian take"
+  #   - "beginner-friendly tip or explainer"
+  #   - "philosophical reflection"
+  #   - "tactical how-to"
+  #   - "community observation or trend"
+  #   - "behind-the-decision reflection"

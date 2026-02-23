@@ -16,6 +16,15 @@ class ScheduledPost:
     index: int
     stream: str
     content: str
+    chain: list[str] = None
+
+    def __post_init__(self):
+        if self.chain is None:
+            self.chain = []
+
+    @property
+    def is_chain(self) -> bool:
+        return len(self.chain) > 1
 
 
 class ContentManager:
@@ -83,7 +92,23 @@ class ContentManager:
                 if not lines:
                     continue
 
-                posts.append(ScheduledPost(index=index, stream=stream, content=cleaned))
+                # Check for chain separator (===)
+                chain_parts = re.split(r"^===+$", cleaned, flags=re.MULTILINE)
+                chain_parts = [p.strip() for p in chain_parts if p.strip()]
+
+                if len(chain_parts) > 1:
+                    posts.append(
+                        ScheduledPost(
+                            index=index,
+                            stream=stream,
+                            content=chain_parts[0],
+                            chain=chain_parts,
+                        )
+                    )
+                else:
+                    posts.append(
+                        ScheduledPost(index=index, stream=stream, content=cleaned)
+                    )
                 index += 1
 
         return posts
@@ -94,8 +119,15 @@ class ContentManager:
             self._posts = self._parse_schedule()
         return self._posts
 
-    def next_scheduled_post(self) -> ScheduledPost | None:
-        """Return the next unposted scheduled post, or None if exhausted."""
+    def next_scheduled_post(
+        self, day_of_week: str | None = None, pillar_schedule: dict | None = None
+    ) -> ScheduledPost | None:
+        """Return the next unposted scheduled post, or None if exhausted.
+
+        If pillar_schedule is provided and day_of_week is set, filters posts
+        by the stream(s) assigned to today. Falls back to linear order if
+        no pillar posts remain for today.
+        """
         cursor = self.state.load_schedule_cursor()
         current_hash = self._compute_hash()
 
@@ -114,6 +146,19 @@ class ContentManager:
             logger.info("Schedule exhausted (%d posts total)", len(self.posts))
             return None
 
+        # If pillar schedule is configured, try to find a post matching today's pillars
+        if pillar_schedule and day_of_week:
+            todays_pillars = pillar_schedule.get(day_of_week, [])
+            if todays_pillars:
+                for post in self.posts[next_index:]:
+                    if post.stream in todays_pillars:
+                        return post
+                logger.info(
+                    "No %s posts remaining for %s, falling back to linear order",
+                    todays_pillars,
+                    day_of_week,
+                )
+
         return self.posts[next_index]
 
     def mark_posted(self, post: ScheduledPost) -> None:
@@ -128,6 +173,19 @@ class ContentManager:
             post.index,
             post.stream,
         )
+
+    def remaining_posts_by_pillar(self) -> dict[str, int]:
+        """Count unposted posts per stream from cursor position onward."""
+        cursor = self.state.load_schedule_cursor()
+        next_index = cursor.last_posted_index + 1
+        counts: dict[str, int] = {}
+        for post in self.posts[next_index:]:
+            counts[post.stream] = counts.get(post.stream, 0) + 1
+        return counts
+
+    def get_pillar_posts(self, pillar: str) -> list[str]:
+        """Return all post texts for a given pillar (for dedup context)."""
+        return [post.content for post in self.posts if post.stream == pillar]
 
     def total_posts(self) -> int:
         return len(self.posts)

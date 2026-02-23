@@ -122,6 +122,64 @@ class ThreadsClient:
         logger.info("Published reply %s to %s", media_id, reply_to_id)
         return media_id
 
+    def publish_chain(self, texts: list[str]) -> list[str]:
+        """Publish a thread chain — first text as a post, subsequent as replies.
+
+        Returns list of media IDs for the entire chain.
+        """
+        if not texts:
+            return []
+
+        # First post is a standalone publish
+        first_id = self.publish(texts[0])
+        media_ids = [first_id]
+
+        # Each subsequent post replies to the previous one
+        previous_id = first_id
+        for text in texts[1:]:
+            reply_id = self.reply(previous_id, text)
+            media_ids.append(reply_id)
+            previous_id = reply_id
+
+        logger.info("Published chain of %d posts", len(media_ids))
+        return media_ids
+
+    def get_post_replies(self, media_id: str) -> list[dict]:
+        """Fetch replies to a specific post."""
+        try:
+            result = self._request(
+                "GET",
+                f"{BASE_URL}/{media_id}/replies",
+                params={"fields": "id,text,username,timestamp"},
+            )
+            return result.get("data", [])
+        except ThreadsAPIError:
+            logger.debug("Could not fetch replies for %s", media_id)
+            return []
+
+    def quote_post(self, quoted_post_id: str, text: str) -> str:
+        """Publish a quote post. Returns the media ID."""
+        container = self._request(
+            "POST",
+            f"{BASE_URL}/{self.user_id}/threads",
+            params={
+                "media_type": "TEXT",
+                "text": text,
+                "quote_post_id": quoted_post_id,
+            },
+        )
+        creation_id = container["id"]
+        time.sleep(1)
+
+        result = self._request(
+            "POST",
+            f"{BASE_URL}/{self.user_id}/threads_publish",
+            params={"creation_id": creation_id},
+        )
+        media_id = result["id"]
+        logger.info("Published quote post %s quoting %s", media_id, quoted_post_id)
+        return media_id
+
     def search(self, query: str, limit: int = 25) -> list[dict]:
         """Search for posts matching a query.
 
@@ -160,6 +218,23 @@ class ThreadsClient:
                 "fields": "id,username,threads_biography,threads_profile_picture_url",
             },
         )
+
+    def get_post_insights(self, media_id: str) -> dict:
+        """Fetch engagement metrics for a post."""
+        try:
+            result = self._request(
+                "GET",
+                f"{BASE_URL}/{media_id}/insights",
+                params={"metric": "views,likes,replies,reposts,quotes"},
+            )
+            metrics = {}
+            for item in result.get("data", []):
+                values = item.get("values", [{}])
+                metrics[item["name"]] = values[0].get("value", 0) if values else 0
+            return metrics
+        except ThreadsAPIError:
+            logger.debug("Could not fetch insights for %s", media_id)
+            return {}
 
     def refresh_token(self) -> str:
         """Refresh the long-lived access token (extends 60-day expiry).
